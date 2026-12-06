@@ -1,0 +1,55 @@
+# Excluded independent projects & local assistant scratch dirs
+MyMusic/
+.gemini/
+.codex/
+.claude/
+
+# Release bundle & runtime data (build locally or distribute via GitHub Releases)
+release/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+*.log
+
+# C++ server build artifacts
+server/build/
+*.exe
+*.pdb
+*.obj
+*.ilk
+
+# Web frontend build & deps
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Flutter / Android build artifacts & local SDK config
+app/build/
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.pub/
+app/.pub-cache/
+app/.idea/
+app/*.iml
+app/android/.gradle/
+app/android/build/
+app/android/.kotlin/
+app/android/local.properties
+app/android/key.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Secrets & OS / IDE
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

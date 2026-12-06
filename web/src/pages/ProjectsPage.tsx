@@ -80,7 +80,7 @@ export const ProjectsPage: React.FC = () => {
                       <Github size={14} /> GitHub 源码 <ArrowUpRight size={12} className="muted" />
                     </a>
                   )}
-                  {p.url && (
+                  {p.url && !p.url.startsWith('/software') && (
                     p.url.startsWith('http') ? (
                       <a href={p.url} target="_blank" rel="noreferrer" className="glass-btn" style={{ height: 34, padding: '0 13px', fontSize: 13 }}>
                         在线访问 <ArrowUpRight size={12} className="muted" />

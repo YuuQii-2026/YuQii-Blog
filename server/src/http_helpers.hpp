@@ -94,6 +94,20 @@ inline std::string extract_bearer_token(const httplib::Request& req) {
     return {};
 }
 
+inline std::optional<nlohmann::json> require_user(const httplib::Request& req, httplib::Response& res, Database& db) {
+    auto token = extract_bearer_token(req);
+    if (token.empty()) {
+        send_error(res, 401, "请先登录后再操作");
+        return std::nullopt;
+    }
+    auto user = db.verify_session(token);
+    if (!user) {
+        send_error(res, 401, "登录已过期或令牌无效，请重新登录");
+        return std::nullopt;
+    }
+    return user;
+}
+
 inline std::optional<nlohmann::json> require_admin(const httplib::Request& req, httplib::Response& res, Database& db) {
     auto token = extract_bearer_token(req);
     if (token.empty()) {
@@ -103,6 +117,10 @@ inline std::optional<nlohmann::json> require_admin(const httplib::Request& req, 
     auto user = db.verify_session(token);
     if (!user) {
         send_error(res, 401, "登录已过期或令牌无效");
+        return std::nullopt;
+    }
+    if (user->value("role", "") != "admin") {
+        send_error(res, 403, "需要管理员权限");
         return std::nullopt;
     }
     return user;

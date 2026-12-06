@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, MessageSquare, Send } from 'lucide-react';
+import { ArrowUpRight, Lock, LogIn, LogOut, MessageSquare, Send, UserPlus } from 'lucide-react';
 import { api, CommentItem, formatDate } from '../api/client';
+import { useApp } from '../context/AppContext';
 
 interface Props {
-  targetType: 'post' | 'software' | 'guestbook';
+  targetType: 'post' | 'guestbook';
   targetId: number;
   title?: string;
 }
 
 export const CommentSection: React.FC<Props> = ({ targetType, targetId, title = '评论交流' }) => {
+  const { currentUser, openAuthModal, logout } = useApp();
   const [items, setItems] = useState<CommentItem[]>([]);
-  const [authorName, setAuthorName] = useState('');
   const [authorEmail, setAuthorEmail] = useState('');
   const [authorUrl, setAuthorUrl] = useState('');
   const [content, setContent] = useState('');
@@ -36,8 +37,12 @@ export const CommentSection: React.FC<Props> = ({ targetType, targetId, title = 
     e.preventDefault();
     setError('');
     setNotice('');
-    if (!authorName.trim() || !content.trim()) {
-      setError('请填写昵称和内容');
+    if (!currentUser) {
+      openAuthModal('login');
+      return;
+    }
+    if (!content.trim()) {
+      setError('请填写留言内容');
       return;
     }
     setSubmitting(true);
@@ -45,7 +50,6 @@ export const CommentSection: React.FC<Props> = ({ targetType, targetId, title = 
       const created = await api.postComment({
         target_type: targetType,
         target_id: targetId,
-        author_name: authorName.trim(),
         author_email: authorEmail.trim(),
         author_url: authorUrl.trim(),
         content: content.trim(),
@@ -75,62 +79,105 @@ export const CommentSection: React.FC<Props> = ({ targetType, targetId, title = 
         </h3>
       </div>
 
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
-        <div className="grid-3" style={{ gap: 10 }}>
-          <input
-            className="glass-input"
-            placeholder="昵称 *"
-            value={authorName}
-            onChange={(e) => setAuthorName(e.target.value)}
-            maxLength={64}
-          />
-          <input
-            className="glass-input"
-            placeholder="邮箱（选填，不公开）"
-            value={authorEmail}
-            onChange={(e) => setAuthorEmail(e.target.value)}
-          />
-          <input
-            className="glass-input"
-            placeholder="GitHub / 个人网站（选填）"
-            value={authorUrl}
-            onChange={(e) => setAuthorUrl(e.target.value)}
-          />
-        </div>
-        <input
-          type="text"
-          value={hp}
-          onChange={(e) => setHp(e.target.value)}
-          style={{ display: 'none' }}
-          tabIndex={-1}
-          autoComplete="off"
-        />
-        <textarea
-          className="glass-textarea"
-          placeholder="欢迎交流技术问题、软件反馈或合作联系..."
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          maxLength={2000}
-        />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ fontSize: 13 }}>
-            {error && <span style={{ color: 'var(--danger)' }}>{error}</span>}
-            {notice && <span style={{ color: 'var(--success)' }}>{notice}</span>}
-            {!error && !notice && (
-              <span className="muted mono tabular" style={{ fontSize: 11.5 }}>{content.length} / 2000</span>
-            )}
+      {!currentUser ? (
+        <div
+          style={{
+            padding: '24px 20px',
+            marginBottom: 24,
+            borderRadius: 14,
+            border: '1px dashed var(--border-strong)',
+            background: 'var(--bg-subtle)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="comment-avatar" style={{ width: 36, height: 36 }}>
+              <Lock size={15} className="muted" />
+            </div>
+            <div>
+              <div style={{ fontWeight: 620, fontSize: 14.5 }}>请先登录后发表留言</div>
+              <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+                登录后即可参与文章讨论与留言板交流，支持随时注册访客账号。
+              </div>
+            </div>
           </div>
-          <button type="submit" className="glass-btn glass-btn-primary" disabled={submitting}>
-            <Send size={14} />
-            {submitting ? '提交中...' : '发送留言'}
-          </button>
+          <div className="comment-login-actions" style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="glass-btn glass-btn-primary" onClick={() => openAuthModal('login')}>
+              <LogIn size={14} /> 登录
+            </button>
+            <button type="button" className="glass-btn" onClick={() => openAuthModal('register')}>
+              <UserPlus size={14} /> 注册账号
+            </button>
+          </div>
         </div>
-      </form>
+      ) : (
+        <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
+              <div className="comment-avatar" style={{ width: 26, height: 26, fontSize: 11 }}>
+                {currentUser.username.slice(0, 1).toUpperCase()}
+              </div>
+              <span className="muted">当前登录：</span>
+              <strong style={{ fontWeight: 620 }}>{currentUser.username}</strong>
+            </div>
+            <button type="button" className="glass-pill" style={{ padding: '4px 10px', fontSize: 12 }} onClick={logout}>
+              <LogOut size={12} /> 退出登录
+            </button>
+          </div>
+
+          <div className="grid-2" style={{ gap: 10 }}>
+            <input
+              className="glass-input"
+              placeholder="邮箱（选填，不公开）"
+              value={authorEmail}
+              onChange={(e) => setAuthorEmail(e.target.value)}
+            />
+            <input
+              className="glass-input"
+              placeholder="GitHub / 个人网站（选填）"
+              value={authorUrl}
+              onChange={(e) => setAuthorUrl(e.target.value)}
+            />
+          </div>
+          <input
+            type="text"
+            value={hp}
+            onChange={(e) => setHp(e.target.value)}
+            style={{ display: 'none' }}
+            tabIndex={-1}
+            autoComplete="off"
+          />
+          <textarea
+            className="glass-textarea"
+            placeholder="欢迎交流技术问题、文章讨论或合作联系..."
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            maxLength={2000}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ fontSize: 13 }}>
+              {error && <span style={{ color: 'var(--danger)' }}>{error}</span>}
+              {notice && <span style={{ color: 'var(--success)' }}>{notice}</span>}
+              {!error && !notice && (
+                <span className="muted mono tabular" style={{ fontSize: 11.5 }}>{content.length} / 2000</span>
+              )}
+            </div>
+            <button type="submit" className="glass-btn glass-btn-primary" disabled={submitting}>
+              <Send size={14} />
+              {submitting ? '提交中...' : '发送留言'}
+            </button>
+          </div>
+        </form>
+      )}
 
       <div className="editorial-list" style={{ borderTop: '1px solid var(--hairline)', paddingTop: 6 }}>
         {items.length === 0 ? (
           <p className="muted" style={{ margin: '14px 0 4px', fontSize: 13.5, textAlign: 'center' }}>
-            还没有留言，欢迎写下第一条。
+            还没有留言，欢迎登录后写下第一条。
           </p>
         ) : (
           items.map((c) => (
@@ -153,11 +200,11 @@ export const CommentSection: React.FC<Props> = ({ targetType, targetId, title = 
                 </div>
                 <span className="muted mono tabular" style={{ fontSize: 11.5 }}>{formatDate(c.created_at)}</span>
               </div>
-              <p style={{ margin: '0 0 0 40px', whiteSpace: 'pre-wrap', fontSize: 14.5, lineHeight: 1.68, color: 'var(--text-secondary)' }}>
+              <p className="comment-body">
                 {c.content}
               </p>
               {c.admin_reply && (
-                <div className="admin-reply-box" style={{ marginLeft: 40 }}>
+                <div className="admin-reply-box comment-reply">
                   <strong style={{ color: 'var(--accent)', fontSize: 13 }}>YuQii 回复：</strong>
                   <span style={{ color: 'var(--text-primary)' }}>{c.admin_reply}</span>
                 </div>

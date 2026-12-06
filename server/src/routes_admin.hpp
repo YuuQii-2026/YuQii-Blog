@@ -7,7 +7,32 @@
 namespace blog {
 
 inline void register_admin_routes(httplib::Server& svr, AppContext& ctx) {
-    // Login
+    // Visitor Register (role = 'user')
+    svr.Post("/api/auth/register", [&](const httplib::Request& req, httplib::Response& res) {
+        std::string ip = client_ip(req);
+        if (!ctx.login_limiter.allow(ip)) {
+            send_error(res, 429, "操作过于频繁，请10分钟后再试");
+            return;
+        }
+        nlohmann::json body;
+        try {
+            body = nlohmann::json::parse(req.body);
+        } catch (...) {
+            send_error(res, 400, "JSON 格式无效");
+            return;
+        }
+        std::string username = body.value("username", "");
+        std::string password = body.value("password", "");
+        std::string err;
+        auto session = ctx.db.register_user(username, password, err);
+        if (!session) {
+            send_error(res, 400, err.empty() ? "注册失败" : err);
+            return;
+        }
+        send_json(res, 201, *session);
+    });
+
+    // Login (both visitor & admin)
     svr.Post("/api/auth/login", [&](const httplib::Request& req, httplib::Response& res) {
         std::string ip = client_ip(req);
         if (!ctx.login_limiter.allow(ip)) {
@@ -42,9 +67,9 @@ inline void register_admin_routes(httplib::Server& svr, AppContext& ctx) {
         send_json(res, 200, {{"ok", true}});
     });
 
-    // Me
+    // Me (any logged-in user)
     svr.Get("/api/auth/me", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
+        auto user = require_user(req, res, ctx.db);
         if (!user) return;
         send_json(res, 200, {{"user", *user}});
     });
@@ -158,116 +183,17 @@ inline void register_admin_routes(httplib::Server& svr, AppContext& ctx) {
         send_json(res, 200, {{"ok", true}});
     });
 
-    // Admin Software CRUD
-    svr.Get("/api/admin/software", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
-        if (!user) return;
-        std::string q = req.has_param("q") ? req.get_param_value("q") : "";
-        int page = query_int(req, "page", 1);
-        int page_size = query_int(req, "page_size", 50);
-        send_json(res, 200, ctx.db.list_software(true, "", q, page, page_size));
-    });
-
-    svr.Post("/api/admin/software", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
-        if (!user) return;
-        try {
-            auto body = nlohmann::json::parse(req.body);
-            send_json(res, 201, ctx.db.create_software(body));
-        } catch (const std::exception& e) {
-            send_error(res, 400, e.what());
-        }
-    });
-
-    svr.Put(R"(/api/admin/software/(\d+))", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
-        if (!user) return;
-        auto id = parse_id_param(req.matches[1]);
-        if (!id) {
-            send_error(res, 400, "无效软件 ID");
-            return;
-        }
-        try {
-            auto body = nlohmann::json::parse(req.body);
-            auto updated = ctx.db.update_software(*id, body);
-            if (!updated) {
-                send_error(res, 404, "软件不存在");
-                return;
-            }
-            send_json(res, 200, *updated);
-        } catch (const std::exception& e) {
-            send_error(res, 400, e.what());
-        }
-    });
-
-    svr.Delete(R"(/api/admin/software/(\d+))", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
-        if (!user) return;
-        auto id = parse_id_param(req.matches[1]);
-        if (!id || !ctx.db.delete_software(*id)) {
-            send_error(res, 404, "软件不存在");
-            return;
-        }
-        send_json(res, 200, {{"ok", true}});
-    });
-
-    // Software Versions CRUD
-    svr.Post(R"(/api/admin/software/(\d+)/versions)", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
-        if (!user) return;
-        auto sw_id = parse_id_param(req.matches[1]);
-        if (!sw_id) {
-            send_error(res, 400, "无效软件 ID");
-            return;
-        }
-        try {
-            auto body = nlohmann::json::parse(req.body);
-            send_json(res, 201, ctx.db.create_version(*sw_id, body));
-        } catch (const std::exception& e) {
-            send_error(res, 400, e.what());
-        }
-    });
-
-    svr.Put(R"(/api/admin/versions/(\d+))", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
-        if (!user) return;
-        auto vid = parse_id_param(req.matches[1]);
-        if (!vid) {
-            send_error(res, 400, "无效版本 ID");
-            return;
-        }
-        try {
-            auto body = nlohmann::json::parse(req.body);
-            auto updated = ctx.db.update_version(*vid, body);
-            if (!updated) {
-                send_error(res, 404, "版本不存在");
-                return;
-            }
-            send_json(res, 200, *updated);
-        } catch (const std::exception& e) {
-            send_error(res, 400, e.what());
-        }
-    });
-
-    svr.Delete(R"(/api/admin/versions/(\d+))", [&](const httplib::Request& req, httplib::Response& res) {
-        auto user = require_admin(req, res, ctx.db);
-        if (!user) return;
-        auto vid = parse_id_param(req.matches[1]);
-        if (!vid || !ctx.db.delete_version(*vid)) {
-            send_error(res, 404, "版本不存在");
-            return;
-        }
-        send_json(res, 200, {{"ok", true}});
-    });
-
-    // Streaming raw binary upload with live SHA-256 (O(1) memory)
+    // Streaming media upload with live SHA-256 (O(1) memory)
     svr.Post("/api/admin/upload/raw", [&](const httplib::Request& req, httplib::Response& res,
                                           const httplib::ContentReader& content_reader) {
         auto user = require_admin(req, res, ctx.db);
         if (!user) return;
 
-        std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "software";
-        if (kind != "software" && kind != "media") kind = "software";
+        std::string kind = req.has_param("kind") ? req.get_param_value("kind") : "media";
+        if (kind != "media") {
+            send_error(res, 400, "仅支持媒体文件上传");
+            return;
+        }
 
         std::string orig_name = req.has_param("filename") ? req.get_param_value("filename") : "upload.bin";
         if (orig_name.empty()) orig_name = "upload.bin";

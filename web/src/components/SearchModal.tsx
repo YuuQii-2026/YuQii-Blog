@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
-  Download,
   FolderGit2,
   Home,
   MessageSquare,
@@ -11,12 +10,12 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { api, PostItem, SoftwareItem } from '../api/client';
+import { api, PostItem } from '../api/client';
 import { useApp } from '../context/AppContext';
 
 interface CommandOption {
   key: string;
-  group: '导航' | '软件' | '文章';
+  group: '导航' | '文章';
   title: string;
   subtitle?: string;
   to: string;
@@ -24,11 +23,10 @@ interface CommandOption {
 }
 
 const QUICK_LINKS: CommandOption[] = [
-  { key: 'nav-home', group: '导航', title: '主页', subtitle: '个人简介与精选作品', to: '/', icon: <Home size={15} /> },
-  { key: 'nav-software', group: '导航', title: '软件发布中心', subtitle: '自研工具直连下载与校验', to: '/software', icon: <Download size={15} /> },
+  { key: 'nav-home', group: '导航', title: '主页', subtitle: '个人简介与精选内容', to: '/', icon: <Home size={15} /> },
   { key: 'nav-projects', group: '导航', title: '开源项目', subtitle: 'GitHub 仓库与工程实践', to: '/projects', icon: <FolderGit2 size={15} /> },
   { key: 'nav-posts', group: '导航', title: '技术文章', subtitle: '系统底层、驱动与全栈笔记', to: '/posts', icon: <BookOpen size={15} /> },
-  { key: 'nav-guestbook', group: '导航', title: '留言板', subtitle: '交流反馈与合作联系', to: '/guestbook', icon: <MessageSquare size={15} /> },
+  { key: 'nav-guestbook', group: '导航', title: '留言板', subtitle: '登录后交流反馈与合作联系', to: '/guestbook', icon: <MessageSquare size={15} /> },
   { key: 'nav-about', group: '导航', title: '关于我', subtitle: '架构说明与个人履历', to: '/about', icon: <User size={15} /> },
 ];
 
@@ -37,7 +35,6 @@ export const SearchModal: React.FC = () => {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [posts, setPosts] = useState<PostItem[]>([]);
-  const [software, setSoftware] = useState<SoftwareItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -50,7 +47,6 @@ export const SearchModal: React.FC = () => {
     const trimmed = q.trim();
     if (!trimmed) {
       setPosts([]);
-      setSoftware([]);
       setLoading(false);
       return;
     }
@@ -59,7 +55,6 @@ export const SearchModal: React.FC = () => {
       try {
         const res = await api.search(trimmed);
         setPosts(res.posts);
-        setSoftware(res.software);
       } catch {
         // ignore search errors
       } finally {
@@ -72,29 +67,15 @@ export const SearchModal: React.FC = () => {
   const options = useMemo<CommandOption[]>(() => {
     const trimmed = q.trim().toLowerCase();
     if (!trimmed) return QUICK_LINKS;
-    const list: CommandOption[] = [];
-    software.forEach((s) =>
-      list.push({
-        key: `sw-${s.id}`,
-        group: '软件',
-        title: s.name,
-        subtitle: s.tagline,
-        to: `/software/${s.slug}`,
-        icon: <Download size={15} style={{ color: 'var(--accent)' }} />,
-      })
-    );
-    posts.forEach((p) =>
-      list.push({
-        key: `post-${p.id}`,
-        group: '文章',
-        title: p.title,
-        subtitle: p.category,
-        to: `/posts/${p.slug}`,
-        icon: <BookOpen size={15} style={{ color: 'var(--accent)' }} />,
-      })
-    );
-    return list;
-  }, [q, posts, software]);
+    return posts.map((p) => ({
+      key: `post-${p.id}`,
+      group: '文章',
+      title: p.title,
+      subtitle: p.category,
+      to: `/posts/${p.slug}`,
+      icon: <BookOpen size={15} style={{ color: 'var(--accent)' }} />,
+    }));
+  }, [q, posts]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -137,7 +118,7 @@ export const SearchModal: React.FC = () => {
           <input
             autoFocus
             className="command-input"
-            placeholder="搜索文章、软件或输入关键词..."
+            placeholder="搜索文章或输入关键词..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -160,7 +141,7 @@ export const SearchModal: React.FC = () => {
 
           {!loading && q.trim() && options.length === 0 && (
             <div style={{ padding: '28px 12px', textAlign: 'center', fontSize: 13.5 }} className="muted">
-              没有找到与 “{q.trim()}” 匹配的文章或软件
+              没有找到与 “{q.trim()}” 匹配的文章
             </div>
           )}
 

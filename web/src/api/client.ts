@@ -1,7 +1,7 @@
-export interface ExternalLinkItem {
-  label: string;
-  url: string;
-  code?: string;
+export interface AuthUser {
+  id: number;
+  username: string;
+  role: string;
 }
 
 export interface PostItem {
@@ -21,46 +21,9 @@ export interface PostItem {
   published_at: string;
 }
 
-export interface SoftwareVersion {
-  id: number;
-  software_id: number;
-  version: string;
-  platform: string;
-  changelog: string;
-  file_path: string;
-  file_name: string;
-  file_size: number;
-  sha256: string;
-  external_links: ExternalLinkItem[];
-  download_count: number;
-  external_hits: number;
-  is_latest: boolean;
-  created_at: string;
-}
-
-export interface SoftwareItem {
-  id: number;
-  slug: string;
-  name: string;
-  tagline: string;
-  description: string;
-  icon_url: string;
-  cover_url: string;
-  platforms: string[];
-  license: string;
-  repo_url: string;
-  is_featured: boolean;
-  is_published: boolean;
-  total_downloads: number;
-  created_at: string;
-  updated_at: string;
-  latest_version?: SoftwareVersion | null;
-  versions?: SoftwareVersion[];
-}
-
 export interface CommentItem {
   id: number;
-  target_type: 'post' | 'software' | 'guestbook';
+  target_type: 'post' | 'guestbook';
   target_id: number;
   author_name: string;
   author_email?: string;
@@ -96,15 +59,13 @@ export interface SitePayload {
   site: Record<string, string>;
   stats: {
     posts: number;
-    software: number;
-    total_downloads: number;
     comments: number;
     projects?: number;
   };
 }
 
 export interface UploadResult {
-  kind: 'software' | 'media';
+  kind: 'media';
   file_path: string;
   file_name: string;
   file_size: number;
@@ -112,15 +73,21 @@ export interface UploadResult {
   url: string;
 }
 
-const TOKEN_KEY = 'glassblog_admin_token';
+const TOKEN_KEY = 'glassblog_auth_token';
+const LEGACY_TOKEN_KEY = 'glassblog_admin_token';
 
 export function getStoredToken(): string {
-  return localStorage.getItem(TOKEN_KEY) || '';
+  return localStorage.getItem(TOKEN_KEY) || localStorage.getItem(LEGACY_TOKEN_KEY) || '';
 }
 
 export function setStoredToken(token: string) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  }
 }
 
 async function request<T>(path: string, init: RequestInit = {}, auth = false): Promise<T> {
@@ -161,34 +128,31 @@ export const api = {
     );
   },
   getPost: (slug: string) => request<PostItem>(`/api/posts/${encodeURIComponent(slug)}`),
-  getSoftwareList: (params?: { platform?: string; q?: string; page?: number; page_size?: number }) => {
-    const sp = new URLSearchParams();
-    if (params?.platform) sp.set('platform', params.platform);
-    if (params?.q) sp.set('q', params.q);
-    if (params?.page) sp.set('page', String(params.page));
-    if (params?.page_size) sp.set('page_size', String(params.page_size));
-    return request<{ items: SoftwareItem[]; total: number }>(`/api/software?${sp.toString()}`);
-  },
-  getSoftware: (slug: string) => request<SoftwareItem>(`/api/software/${encodeURIComponent(slug)}`),
-  hitExternal: (versionId: number) => request<{ ok: boolean }>(`/api/software/version/${versionId}/external-hit`, { method: 'POST' }),
   getComments: (targetType: string, targetId = 0) =>
     request<{ items: CommentItem[]; total: number }>(`/api/comments?target_type=${encodeURIComponent(targetType)}&target_id=${targetId}&page_size=50`),
-  postComment: (body: { target_type: string; target_id: number; author_name: string; author_email?: string; author_url?: string; content: string; website_hp?: string }) =>
-    request<CommentItem>('/api/comments', { method: 'POST', body: JSON.stringify(body) }),
+  postComment: (body: { target_type: 'post' | 'guestbook'; target_id: number; author_email?: string; author_url?: string; content: string; website_hp?: string }) =>
+    request<CommentItem>('/api/comments', { method: 'POST', body: JSON.stringify(body) }, true),
   getProjects: () => request<{ items: ProjectItem[] }>('/api/projects'),
   getLinks: () => request<{ items: FriendLinkItem[] }>('/api/links'),
-  search: (q: string) => request<{ posts: PostItem[]; software: SoftwareItem[] }>(`/api/search?q=${encodeURIComponent(q)}`),
+  search: (q: string) => request<{ posts: PostItem[] }>(`/api/search?q=${encodeURIComponent(q)}`),
 
-  // Auth & Admin
+  // Auth (visitor + admin)
+  register: (username: string, password: string) =>
+    request<{ token: string; user: AuthUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
   login: (username: string, password: string) =>
-    request<{ token: string; user: { id: number; username: string; role: string } }>('/api/auth/login', {
+    request<{ token: string; user: AuthUser }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }, true),
-  me: () => request<{ user: { id: number; username: string; role: string } }>('/api/auth/me', {}, true),
+  me: () => request<{ user: AuthUser }>('/api/auth/me', {}, true),
   changePassword: (body: { current_password: string; new_password?: string; new_username?: string }) =>
     request<{ ok: boolean }>('/api/auth/password', { method: 'PUT', body: JSON.stringify(body) }, true),
+
+  // Admin
   getAdminStats: () => request<Record<string, unknown>>('/api/admin/stats', {}, true),
 
   getAdminPosts: () => request<{ items: PostItem[]; total: number }>('/api/admin/posts?page_size=100', {}, true),
@@ -196,24 +160,11 @@ export const api = {
   updatePost: (id: number, body: Partial<PostItem>) => request<PostItem>(`/api/admin/posts/${id}`, { method: 'PUT', body: JSON.stringify(body) }, true),
   deletePost: (id: number) => request<{ ok: boolean }>(`/api/admin/posts/${id}`, { method: 'DELETE' }, true),
 
-  getAdminSoftware: () => request<{ items: SoftwareItem[]; total: number }>('/api/admin/software?page_size=100', {}, true),
-  createSoftware: (body: Partial<SoftwareItem>) => request<SoftwareItem>('/api/admin/software', { method: 'POST', body: JSON.stringify(body) }, true),
-  updateSoftware: (id: number, body: Partial<SoftwareItem>) => request<SoftwareItem>(`/api/admin/software/${id}`, { method: 'PUT', body: JSON.stringify(body) }, true),
-  deleteSoftware: (id: number) => request<{ ok: boolean }>(`/api/admin/software/${id}`, { method: 'DELETE' }, true),
-
-  createVersion: (swId: number, body: Partial<SoftwareVersion>) =>
-    request<SoftwareVersion>(`/api/admin/software/${swId}/versions`, { method: 'POST', body: JSON.stringify(body) }, true),
-  updateVersion: (vid: number, body: Partial<SoftwareVersion>) =>
-    request<SoftwareVersion>(`/api/admin/versions/${vid}`, { method: 'PUT', body: JSON.stringify(body) }, true),
-  deleteVersion: (vid: number) =>
-    request<{ ok: boolean }>(`/api/admin/versions/${vid}`, { method: 'DELETE' }, true),
-
   getAdminComments: (status = 'all') =>
     request<{ items: CommentItem[]; total: number }>(`/api/admin/comments?status=${encodeURIComponent(status)}&page_size=100`, {}, true),
   updateComment: (id: number, body: { status?: string; admin_reply?: string }) =>
     request<CommentItem>(`/api/admin/comments/${id}`, { method: 'PUT', body: JSON.stringify(body) }, true),
-  deleteComment: (id: number) =>
-    request<{ ok: boolean }>(`/api/admin/comments/${id}`, { method: 'DELETE' }, true),
+  deleteComment: (id: number) => request<{ ok: boolean }>(`/api/admin/comments/${id}`, { method: 'DELETE' }, true),
 
   createProject: (body: Partial<ProjectItem>) => request<ProjectItem>('/api/admin/projects', { method: 'POST', body: JSON.stringify(body) }, true),
   updateProject: (id: number, body: Partial<ProjectItem>) => request<ProjectItem>(`/api/admin/projects/${id}`, { method: 'PUT', body: JSON.stringify(body) }, true),
@@ -227,7 +178,7 @@ export const api = {
   saveSettings: (patch: Record<string, string>) =>
     request<{ settings: Record<string, string> }>('/api/admin/settings', { method: 'PUT', body: JSON.stringify(patch) }, true),
 
-  uploadRawFile: (file: File, kind: 'software' | 'media', onProgress?: (pct: number) => void): Promise<UploadResult> => {
+  uploadRawFile: (file: File, kind: 'media' = 'media', onProgress?: (pct: number) => void): Promise<UploadResult> => {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       const url = `/api/admin/upload/raw?kind=${kind}&filename=${encodeURIComponent(file.name)}`;

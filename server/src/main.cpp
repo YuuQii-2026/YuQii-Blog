@@ -24,6 +24,7 @@ int wmain(int argc, wchar_t* argv[]) {
 
     std::filesystem::path exe_dir = blog::executable_dir();
     std::filesystem::path cfg_path = exe_dir / "config.json";
+    std::string reset_admin_pw;
 
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::wstring_view(argv[i]) == L"--config") {
@@ -31,6 +32,8 @@ int wmain(int argc, wchar_t* argv[]) {
             if (cfg_path.is_relative()) {
                 cfg_path = std::filesystem::current_path() / cfg_path;
             }
+        } else if (std::wstring_view(argv[i]) == L"--reset-admin-password") {
+            reset_admin_pw = blog::wide_to_utf8(argv[i + 1]);
         }
     }
 
@@ -40,6 +43,15 @@ int wmain(int argc, wchar_t* argv[]) {
     try {
         blog::AppContext ctx(cfg);
         ctx.db.init_and_seed();
+
+        if (!reset_admin_pw.empty()) {
+            if (!ctx.db.reset_admin_password(reset_admin_pw)) {
+                std::cerr << "[ERROR] Failed to reset admin password (min length 6)\n";
+                return 1;
+            }
+            std::cout << "[OK] Admin password reset successfully.\n";
+            return 0;
+        }
 
         // Sync bandwidth limiter with persisted DB settings if set
         try {

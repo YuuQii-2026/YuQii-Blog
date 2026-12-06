@@ -78,7 +78,7 @@ export const PostsPage: React.FC = () => {
       </header>
 
       {/* Category & Tag Filters */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      <div className="filter-scroll">
         <button
           type="button"
           className={`glass-pill ${!category && !tag ? 'active' : ''}`}

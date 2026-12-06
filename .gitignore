@@ -6,6 +6,7 @@ MyMusic/
 
 # Release bundle & runtime data (build locally or distribute via GitHub Releases)
 release/
+release.zip
 *.db
 *.db-wal
 *.db-shm

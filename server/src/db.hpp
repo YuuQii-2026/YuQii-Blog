@@ -40,11 +40,14 @@ public:
     nlohmann::json get_site_payload();
 
     // Auth
+    std::optional<nlohmann::json> register_user(const std::string& username, const std::string& password,
+                                                std::string& error_out);
     std::optional<nlohmann::json> login_admin(const std::string& username, const std::string& password);
     std::optional<nlohmann::json> verify_session(const std::string& token);
     void logout_session(const std::string& token);
     bool change_admin_credentials(int64_t user_id, const std::string& current_password,
                                   const std::string& new_password, const std::string& new_username);
+    bool reset_admin_password(const std::string& new_password);
 
     // Public posts
     nlohmann::json list_posts(bool include_unpublished, const std::string& category,

@@ -9,7 +9,7 @@ export const GuestbookPage: React.FC = () => {
           <div className="eyebrow">Guestbook</div>
           <h1 className="page-title">留言与交流</h1>
           <p className="page-lead">
-            欢迎交流 C++ / Windows 驱动、软件 Bug 反馈、功能建议或工作与技术合作意向。
+            欢迎交流 C++ / Windows 驱动、系统工程笔记或工作与技术合作意向（需登录后留言）。
           </p>
         </div>
       </header>

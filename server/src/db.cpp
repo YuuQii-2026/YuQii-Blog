@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 
@@ -346,6 +347,18 @@ void Database::seed_initial_data() {
         if (check.step() == SQLITE_ROW && check.col_int64(0) == 0) {
             std::string salt = random_hex(16);
             std::string default_pass = "GlassAdmin2026!";
+#ifdef _WIN32
+            char* env_buf = nullptr;
+            size_t env_len = 0;
+            if (_dupenv_s(&env_buf, &env_len, "BLOG_ADMIN_PASS") == 0 && env_buf != nullptr) {
+                if (env_buf[0] != '\0') default_pass = env_buf;
+                std::free(env_buf);
+            }
+#else
+            if (const char* env_p = std::getenv("BLOG_ADMIN_PASS"); env_p && env_p[0] != '\0') {
+                default_pass = env_p;
+            }
+#endif
             std::string hash = pbkdf2_sha256_hex(default_pass, salt);
             Stmt ins(db_, "INSERT INTO users(username, password_hash, salt, role, created_at) VALUES(?, ?, ?, 'admin', ?);");
             ins.bind_text(1, "admin");
@@ -363,13 +376,13 @@ void Database::seed_initial_data() {
         {"site_title", "YuQii · Lab"},
         {"site_subtitle", "Windows VT-x 内核驱动 · WebRTC P2P 远控 · C++/Java 全栈工程与开源实践"},
         {"owner_name", "YuQii"},
-        {"owner_role", "Systems & Full-Stack Engineer"},
-        {"owner_bio", "覆盖 Windows x64 Intel VT-x 虚拟化驱动、WebRTC P2P 音视频远控、C++/Java 服务端、ComfyUI 多模态插件与 Flutter 跨端应用的工程实践者。"},
+        {"owner_role", "Frontend & Full-Stack Engineer"},
+        {"owner_bio", "主要写前端（React / Vue / TypeScript），平时也爱折腾顺手的网页交互、Flutter 跨端应用，顺带偶尔写写 C++ 和服务端小工具。"},
         {"owner_avatar", ""},
-        {"status_text", "Open to Opportunities · 系统底层 / 全栈工程"},
+        {"status_text", "在看前端工程机会 · React / Vue / TypeScript"},
         {"github_url", "https://github.com/YuuQii-2026"},
         {"email", ""},
-        {"tech_stack", "C++ / MASM64,Windows 驱动 (WDK/VT-x),Java / Spring Boot,Python,Node.js / TypeScript,Flutter / Kotlin"},
+        {"tech_stack", "React 19,Vue 3,TypeScript,Modern CSS / UX,Preact,Vite,Flutter / Kotlin,C++ / Windows 驱动,Java / Spring Boot,Node.js"},
         {"about_markdown",
          "## 关于 YuQii\n\n"
          "技术方向横跨 **Windows 内核虚拟化驱动**、**音视频实时通信**、**高并发低占用服务端** 与 **多模态 AI 工作流工程**。\n\n"
@@ -406,6 +419,96 @@ void Database::seed_initial_data() {
                 const char* content;
             };
             const SeedPost posts[] = {
+                {
+                    "react19-ts-blog-architecture-and-auth",
+                    "没用 UI 组件库，用 React 19 + TS 重写博客前端的记录",
+                    "记一下这次重写博客前端时做的几件事：状态按范围分三层、Ctrl+K 快捷搜索框、跳过代码块的 Markdown 目录，以及普通用户和管理员的权限隔离。",
+                    "前端工程",
+                    R"(["React 19","TypeScript","前端架构","登录鉴权"])",
+                    1,
+                    R"MD(# 没用 UI 组件库，用 React 19 + TS 重写博客前端的记录
+
+这套个人博客前端只用了 **React 19 + TypeScript + Vite 6** 和手写 CSS，没有装现成的 UI 组件库，主要是想省掉覆盖默认样式的麻烦，同时把打包体积压小一点。
+
+## 1. 状态按作用范围分三层
+
+- **全站共享状态**（浅深主题、当前登录用户、搜索和登录弹窗）：放在 `AppContext`。
+- **列表筛选状态**（分类、标签、搜索词、页码）：存在 URL 参数 `useSearchParams`，刷新不丢条件。
+- **组件局部状态**（表单草稿、代码复制提示）：留在对应组件内部。
+
+## 2. Ctrl+K 快捷搜索框
+
+输入框为空时直接列出常用导航；输入后做 `180ms` 防抖查询；支持 `↑/↓/Enter/Esc` 键盘操作。
+
+## 3. Markdown 目录提取跳过代码块
+
+解析时记录是否处于 ``` 围栏代码块内，跳过代码块里的 `# 注释`，支持中文锚点与重名自动编号，标题加 `scroll-margin-top: 92px`。
+
+## 4. 留言登录与后台权限隔离
+
+访客注册后角色固定为 `user`，留言作者由后端绑定登录用户名；`/api/admin/*` 严格校验 `role === 'admin'`，导航栏不放后台入口。
+)MD"
+                },
+                {
+                    "modern-css-frosted-glass-dual-theme",
+                    "给博客调 CSS 磨砂玻璃时，顺手改了这四个地方",
+                    "一开始写完暗黑模式发现毛玻璃像实心灰盒子，导航栏滚动时边缘也很生硬。记录一下后面调整背景微光、backdrop-filter 提亮、渐变边框和顶部模糊层的具体 CSS 写法。",
+                    "交互与视觉",
+                    R"(["CSS","磨砂玻璃","暗黑模式","样式"])",
+                    0,
+                    R"MD(# 给博客调 CSS 磨砂玻璃时，顺手改了这四个地方
+
+1. **纯色底加低饱和光雾和细噪点**：背景放低饱和径向渐变叠加 3%~4% SVG 噪点，让 `backdrop-filter: blur` 有明暗变化可模糊。
+2. **暗色模式加 `brightness(1.1)`**：在 `backdrop-filter` 里稍微提亮背后透出的微光，避免卡片发闷。
+3. **1px 左上亮右下暗的渐变边框**：用 `::after` + `mask-composite: exclude` 替代四边等亮的普通线框。
+4. **圆角导航栏下方 98px 渐进模糊**：用 `mask-image` 让模糊度从顶到底线性衰减，滚动内容经过圆角时过渡更自然；同时去掉 `body` 背景慢过渡，消除切主题时的短暂文字错位。
+)MD"
+                },
+                {
+                    "intuitive-web-ux-interaction-principles",
+                    "这次改版博客，顺手补上的几个交互小细节",
+                    "自己拿新改好的博客翻了一圈，挑出几个用着别扭的地方顺手修掉了：登录不跳页、按钮分主次、骨架屏防抖动、筛选空结果给一键重置。",
+                    "交互与视觉",
+                    R"(["交互细节","UX","前端体验"])",
+                    0,
+                    R"MD(# 这次改版博客，顺手补上的几个交互小细节
+
+1. **留言前登录改为原地弹窗**：登录完停在当前留言框，不跳回首页。
+2. **每个区域只留一个高对比主按钮**：其余退为边框按钮或文字链接。
+3. **点击与提交给即时状态**：代码复制切绿色对勾，提交时禁用按钮防连点。
+4. **补全键盘操作**：按钮标出 `Ctrl K`，弹窗自动聚焦且支持 `Esc` 关闭。
+5. **骨架屏与空状态重置按钮**：加载减少页面跳动，筛不出结果可一键重置。
+6. **长文顶部进度条与右侧目录**：方便定位和来回跳转。
+)MD"
+                },
+                {
+                    "vite-frontend-performance-delivery",
+                    "只有 4M 小带宽，我的博客前端是怎么做到秒开的",
+                    "4Mbps 的小服务器每秒最多也就传 500 KB，前端文件稍微胖一点首屏就转圈。记一下我在 Vite 分包、提前打 Gzip 包和缓存头上的实操。",
+                    "前端工程",
+                    R"(["Vite","性能优化","Gzip","工程化"])",
+                    0,
+                    R"MD(# 只有 4M 小带宽，前端怎么做到秒开？
+
+1. **拆出不易变的大依赖**：把 React 路由拆入 `vendor`，Markdown 和高亮库拆入 `markdown`，改业务代码不影响基础包缓存。
+2. **构建时提前压好 .gz**：CSS 从 35.6 KB 压到 7.8 KB，主脚本压掉七成多，服务端直接读磁盘发包不吃 CPU。
+3. **两档缓存头**：`/assets/*` 配一年 `immutable`，`index.html` 配 `no-cache`。
+4. **现代系统字体栈**：不依赖容易超时的境外字体 CDN，零额外请求也能看得很舒服。
+)MD"
+                },
+                {
+                    "vue3-preact-complex-ui-engineering",
+                    "Vue 3 报修后台和 Preact 导播台的状态与防抖整理",
+                    "记一下校园报修后台（Vue 3）和短剧导播台（Preact + TS）里处理状态和异步请求的几个具体做法：旧请求防覆盖、按钮权限表，以及进度轮询和编辑区隔离。",
+                    "前端工程",
+                    R"(["Vue 3","Preact","TypeScript","实战笔记"])",
+                    0,
+                    R"MD(# Vue 3 报修后台和 Preact 导播台的状态与防抖整理
+
+1. **Vue 3 报修后台**：快速切换筛选时用 `AbortController` 或递增编号防旧请求覆盖新结果；提交按钮用 `useAsyncAction` 锁 `loading`；工单状态与权限按钮收成 TypeScript 映射表；多图上传先 Canvas 压缩，AI 分类超时退回关键词。
+2. **Preact 导播台**：把编辑草稿和两秒一次的进度条拆成独立子组件，进度刷新不打断表单输入，提交前做 TypeScript 字段校验。
+)MD"
+                },
                 {
                     "yy-vt-windows-vmx-driver",
                     "YY_VT：Windows x64 Intel VT-x 驱动与 L0 嵌套虚拟化架构复盘",
@@ -603,44 +706,60 @@ void Database::seed_initial_data() {
             struct P { const char* n; const char* d; const char* u; const char* r; const char* t; int o; };
             const P list[] = {
                 {
-                    "YY_VT · Windows x64 Intel VT-x 虚拟化与嵌套驱动",
-                    "基于 CPUID/MSR 运行时能力门控（Win10 1507–Win11 26H2），完成 7 阶段渐进验证（真实 MASM VMLAUNCH/VMRESUME、CET 保护、四级私有 EPT Reason 48/49 修复与归属核回滚）及独立 L0 嵌套 VMX 提供方。",
-                    "/posts/yy-vt-windows-vmx-driver",
-                    "",
-                    R"(["C / C++","MASM64","WDK","Intel VT-x / EPT"])",
+                    "YuQii · Lab 博客前端（React 19 + TS）",
+                    "就是你现在看到的这个网站。没用现成的 UI 组件库，自己手写了一套浅色/深色磨砂玻璃样式，顺手做了 Ctrl+K 快捷键搜索、文章右侧跟随目录和登录留言。",
+                    "/",
+                    "https://github.com/YuuQii-2026/YuQii-Blog",
+                    R"(["React 19","TypeScript","Vite","CSS"])",
                     1
                 },
                 {
-                    "PeerDesk · WebRTC P2P 远程桌面控制",
-                    "Android → Windows 低延迟远控：自研 C++17 Winsock2 单文件信令服务与 Win32/C++ 原生插件（多屏切换、SendInput 注入、防回环剪贴板、WASAPI 48kHz IMA-ADPCM 音频环回），配合 Kotlin AudioTrack 与 HMAC-SHA256 鉴权。",
-                    "/posts/mydesk-webrtc-p2p-remote",
-                    "https://github.com/YuuQii-2026/PeerDesk",
-                    R"(["Flutter","C++ Win32/WASAPI","Kotlin","WebRTC"])",
+                    "CampusRepair 报修管理后台（Vue 3 + TS）",
+                    "用 Vue 3 + TypeScript 写的校园报修网页端，学生、维修师傅和管理员都能用。重点处理了不同角色的页面权限、工单状态切换，还有上传多张现场图时的压缩和 AI 自动分类。",
+                    "/posts/vue3-preact-complex-ui-engineering",
+                    "https://github.com/YuuQii-2026/CampusRepair",
+                    R"(["Vue 3","TypeScript","Pinia","Vite"])",
                     2
                 },
                 {
-                    "ComfyUI-YuQ-Director · 短剧多模态导播台插件",
-                    "面向 MiniMax H3 的开源导播台（Apache-2.0）与配套运镜节点 ComfyUI-H3-Motion-Context-YuQ（GPL-3.0）：一采审片与高清二采解耦、连续镜头 Latent 接力、Qwen 生图链热挂载及分镜 Skill。",
+                    "YuQ-Director 导播台界面（Preact + TS）",
+                    "给 ComfyUI 做的短剧制作网页插件，用 Preact + TS 写得比较轻。可以在浏览器里直接挑片、改分镜 JSON、看生成进度，不用对着一堆节点连线发愁。",
                     "/posts/comfyui-yuq-director-architecture",
                     "https://github.com/YuuQii-2026/ComfyUI-YuQ-Director",
-                    R"(["Python","TypeScript / Preact","Node.js","ComfyUI"])",
+                    R"(["Preact","TypeScript","Node.js","ComfyUI"])",
                     3
                 },
                 {
-                    "CampusRepair · 智慧校园报修管理系统",
-                    "三端闭环工单系统：工单广场 409 防冲突抢单、GPS 签到、智能派单与 DeepSeek 多图视觉故障初判；完成从 Node/SQLite 到 Java 17 Spring Boot 3.5 + Vue 3 + MySQL/Redis 平滑迁移，111 项接口与 31 项 Flutter 测试通过。",
-                    "/posts/campus-repair-java-flutter-ai",
-                    "https://github.com/YuuQii-2026/CampusRepair",
-                    R"(["Java 17 / Spring Boot","Vue 3","Flutter","MySQL / Redis"])",
-                    4
+                    "PeerDesk · 手机远控电脑工具",
+                    "想躺在床上用安卓手机控 Windows 电脑顺手写的工具。基于 WebRTC 点对点传画面和系统声音，支持多屏幕切换、键鼠操作和局域网自动发现。",
+                    "/posts/mydesk-webrtc-p2p-remote",
+                    "https://github.com/YuuQii-2026/PeerDesk",
+                    R"(["Flutter","WebRTC","C++ Win32","Kotlin"])",
+                    21
                 },
                 {
-                    "YuQii-Blog · C++20 极低占用博客与软件分发站",
-                    "专为 2H2G4M Windows 服务器构建的单文件 C++20 后端（约 7 MB 内存），集成 SQLite WAL、Windows CNG 流式 SHA-256、HTTP Range 206 断点续传与 4M 双层令牌桶限速，配套 Liquid Glass 网页与 Android 端。",
+                    "ComfyUI-YuQ-Director · 短剧工作流插件",
+                    "专门用来折腾 MiniMax H3 连续长镜头的 ComfyUI 插件，先低清出片挑满意的，再高清接力放大，也方便在画布里自由换自己的生图模型。",
+                    "/posts/comfyui-yuq-director-architecture",
+                    "https://github.com/YuuQii-2026/ComfyUI-YuQ-Director",
+                    R"(["Python","Preact / TS","ComfyUI"])",
+                    22
+                },
+                {
+                    "智慧校园报修系统（全栈 + 移动端）",
+                    "一套完整的校园报修项目，包含 Flutter 手机端、Vue 3 后台和 Spring Boot 后端。拍照报修时会自动调用 AI 识别故障类型，识别超时就退回关键词匹配。",
+                    "/posts/campus-repair-java-flutter-ai",
+                    "https://github.com/YuuQii-2026/CampusRepair",
+                    R"(["Java 17","Spring Boot","Vue 3","Flutter"])",
+                    23
+                },
+                {
+                    "YuQii-Blog · 极简 C++20 博客服务端",
+                    "手头有台 2核2G4M 的小服务器，跑 Java 或 Node 觉得太重，干脆用 C++20 + SQLite 撸了个单文件后端，跑起来只占 7MB 内存。",
                     "/posts/cpp20-2c2g4m-blog-server",
                     "https://github.com/YuuQii-2026/YuQii-Blog",
-                    R"(["C++20","SQLite WAL","React 19","Flutter"])",
-                    5
+                    R"(["C++20","SQLite WAL","React 19"])",
+                    24
                 },
             };
             for (const auto& item : list) {
@@ -796,6 +915,75 @@ nlohmann::json Database::get_site_payload() {
     };
 }
 
+std::optional<nlohmann::json> Database::register_user(const std::string& username, const std::string& password,
+                                                      std::string& error_out) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    auto trim = [](std::string s) {
+        size_t a = s.find_first_not_of(" \t\r\n");
+        if (a == std::string::npos) return std::string{};
+        size_t b = s.find_last_not_of(" \t\r\n");
+        return s.substr(a, b - a + 1);
+    };
+    std::string clean_name = trim(username);
+    if (clean_name.size() < 2 || clean_name.size() > 32) {
+        error_out = "用户名长度需在 2-32 字符之间";
+        return std::nullopt;
+    }
+    for (unsigned char c : clean_name) {
+        if (c < 0x20 || c == 0x7F) {
+            error_out = "用户名包含非法字符";
+            return std::nullopt;
+        }
+    }
+    if (password.size() < 6 || password.size() > 128) {
+        error_out = "密码长度需在 6-128 字符之间";
+        return std::nullopt;
+    }
+
+    {
+        Stmt dup(db_, "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE LIMIT 1;");
+        dup.bind_text(1, clean_name);
+        if (dup.step() == SQLITE_ROW) {
+            error_out = "该用户名已被注册";
+            return std::nullopt;
+        }
+    }
+
+    const std::string now = now_iso_utc();
+    std::string salt = random_hex(16);
+    std::string hash = pbkdf2_sha256_hex(password, salt);
+
+    Stmt ins(db_, "INSERT INTO users(username, password_hash, salt, role, created_at) VALUES(?, ?, ?, 'user', ?);");
+    ins.bind_text(1, clean_name);
+    ins.bind_text(2, hash);
+    ins.bind_text(3, salt);
+    ins.bind_text(4, now);
+    ins.step();
+    int64_t uid = sqlite3_last_insert_rowid(db_);
+
+    auto exp_tp = std::chrono::system_clock::now() + std::chrono::hours(24 * 7);
+    std::time_t exp_t = std::chrono::system_clock::to_time_t(exp_tp);
+    std::tm tm_utc{};
+    gmtime_s(&tm_utc, &exp_t);
+    char exp_buf[32]{};
+    std::strftime(exp_buf, sizeof(exp_buf), "%Y-%m-%dT%H:%M:%SZ", &tm_utc);
+
+    std::string token = random_hex(32);
+    std::string token_hash = sha256_hex(token);
+    Stmt sess(db_, "INSERT INTO admin_sessions(token, user_id, expires_at, created_at) VALUES(?, ?, ?, ?);");
+    sess.bind_text(1, token_hash);
+    sess.bind_int64(2, uid);
+    sess.bind_text(3, exp_buf);
+    sess.bind_text(4, now);
+    sess.step();
+
+    return nlohmann::json{
+        {"token", token},
+        {"expires_at", exp_buf},
+        {"user", {{"id", uid}, {"username", clean_name}, {"role", "user"}}}
+    };
+}
+
 std::optional<nlohmann::json> Database::login_admin(const std::string& username, const std::string& password) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, "SELECT id, username, password_hash, salt, role FROM users WHERE username = ? LIMIT 1;");
@@ -901,6 +1089,35 @@ bool Database::change_admin_credentials(int64_t user_id, const std::string& curr
     up.bind_text(3, new_salt);
     up.bind_int64(4, user_id);
     up.step();
+    return true;
+}
+
+bool Database::reset_admin_password(const std::string& new_password) {
+    if (new_password.size() < 6) return false;
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt find_adm(db_, "SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1;");
+    int64_t uid = 0;
+    if (find_adm.step() == SQLITE_ROW) {
+        uid = find_adm.col_int64(0);
+    }
+    std::string new_salt = random_hex(16);
+    std::string new_hash = pbkdf2_sha256_hex(new_password, new_salt);
+    if (uid > 0) {
+        Stmt up(db_, "UPDATE users SET password_hash = ?, salt = ? WHERE id = ?;");
+        up.bind_text(1, new_hash);
+        up.bind_text(2, new_salt);
+        up.bind_int64(3, uid);
+        up.step();
+        Stmt del(db_, "DELETE FROM admin_sessions WHERE user_id = ?;");
+        del.bind_int64(1, uid);
+        del.step();
+    } else {
+        Stmt ins(db_, "INSERT INTO users(username, password_hash, salt, role, created_at) VALUES('admin', ?, ?, 'admin', ?);");
+        ins.bind_text(1, new_hash);
+        ins.bind_text(2, new_salt);
+        ins.bind_text(3, now_iso_utc());
+        ins.step();
+    }
     return true;
 }
 
@@ -1519,7 +1736,7 @@ nlohmann::json Database::create_comment(const nlohmann::json& body, const std::s
     bool auto_approve = get_setting("auto_approve_comments", "0") == "1";
     std::string status = auto_approve ? "approved" : "pending";
     std::string target_type = json_str(body, "target_type", "guestbook");
-    if (target_type != "post" && target_type != "software" && target_type != "guestbook") {
+    if (target_type != "post" && target_type != "guestbook") {
         target_type = "guestbook";
     }
     int64_t target_id = json_int64(body, "target_id", 0);
@@ -1826,7 +2043,7 @@ bool Database::delete_link(int64_t id) {
 nlohmann::json Database::global_search(const std::string& q) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     if (q.empty()) {
-        return {{"posts", nlohmann::json::array()}, {"software", nlohmann::json::array()}};
+        return {{"posts", nlohmann::json::array()}};
     }
     std::string pat = "%" + q + "%";
     nlohmann::json posts = nlohmann::json::array();
@@ -1842,19 +2059,7 @@ nlohmann::json Database::global_search(const std::string& q) {
         while (s.step() == SQLITE_ROW) posts.push_back(row_to_post(s, false));
     }
 
-    nlohmann::json sw = nlohmann::json::array();
-    {
-        Stmt s(db_,
-               "SELECT id, slug, name, tagline, description, icon_url, cover_url, platforms, license, repo_url, is_featured, is_published, total_downloads, created_at, updated_at "
-               "FROM software WHERE is_published = 1 AND (name LIKE ? OR tagline LIKE ? OR description LIKE ?) "
-               "ORDER BY total_downloads DESC, id DESC LIMIT 20;");
-        s.bind_text(1, pat);
-        s.bind_text(2, pat);
-        s.bind_text(3, pat);
-        while (s.step() == SQLITE_ROW) sw.push_back(row_to_software(s));
-    }
-
-    return {{"posts", posts}, {"software", sw}};
+    return {{"posts", posts}};
 }
 
 nlohmann::json Database::get_admin_stats() {

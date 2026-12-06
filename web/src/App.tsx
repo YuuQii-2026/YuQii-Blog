@@ -3,11 +3,10 @@ import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-do
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { SearchModal } from './components/SearchModal';
+import { AuthModal } from './components/AuthModal';
 import { HomePage } from './pages/HomePage';
 import { PostsPage } from './pages/PostsPage';
 import { PostDetailPage } from './pages/PostDetailPage';
-import { SoftwarePage } from './pages/SoftwarePage';
-import { SoftwareDetailPage } from './pages/SoftwareDetailPage';
 import { GuestbookPage } from './pages/GuestbookPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { AboutPage } from './pages/AboutPage';
@@ -68,14 +67,13 @@ export const App: React.FC = () => {
         <div className="app-shell">
           <Navbar />
           <SearchModal />
+          <AuthModal />
           <main className="main-content">
             <div className="container">
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/posts" element={<PostsPage />} />
                 <Route path="/posts/:slug" element={<PostDetailPage />} />
-                <Route path="/software" element={<SoftwarePage />} />
-                <Route path="/software/:slug" element={<SoftwareDetailPage />} />
                 <Route path="/guestbook" element={<GuestbookPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/about" element={<AboutPage />} />

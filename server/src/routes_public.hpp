@@ -125,36 +125,6 @@ inline void register_public_routes(httplib::Server& svr, AppContext& ctx) {
         send_json(res, 200, *post);
     });
 
-    // Software list
-    svr.Get("/api/software", [&](const httplib::Request& req, httplib::Response& res) {
-        std::string platform = req.has_param("platform") ? req.get_param_value("platform") : "";
-        std::string q = req.has_param("q") ? req.get_param_value("q") : "";
-        int page = query_int(req, "page", 1);
-        int page_size = query_int(req, "page_size", 12);
-        send_json(res, 200, ctx.db.list_software(false, platform, q, page, page_size));
-    });
-
-    // Software detail
-    svr.Get(R"(/api/software/([^/]+))", [&](const httplib::Request& req, httplib::Response& res) {
-        std::string slug = req.matches[1];
-        auto sw = ctx.db.get_software_by_slug(slug, false);
-        if (!sw) {
-            send_error(res, 404, "软件不存在");
-            return;
-        }
-        send_json(res, 200, *sw);
-    });
-
-    // External mirror click counter
-    svr.Post(R"(/api/software/version/(\d+)/external-hit)", [&](const httplib::Request& req, httplib::Response& res) {
-        auto vid = parse_id_param(req.matches[1]);
-        if (!vid || !ctx.db.increment_external_hit(*vid)) {
-            send_error(res, 404, "版本不存在");
-            return;
-        }
-        send_json(res, 200, {{"ok", true}});
-    });
-
     // Public comments
     svr.Get("/api/comments", [&](const httplib::Request& req, httplib::Response& res) {
         std::string target_type = req.has_param("target_type") ? req.get_param_value("target_type") : "guestbook";
@@ -165,6 +135,8 @@ inline void register_public_routes(httplib::Server& svr, AppContext& ctx) {
     });
 
     svr.Post("/api/comments", [&](const httplib::Request& req, httplib::Response& res) {
+        auto user = require_user(req, res, ctx.db);
+        if (!user) return;
         std::string ip = client_ip(req);
         if (!ctx.comment_limiter.allow(ip)) {
             send_error(res, 429, "发送过于频繁，请稍后再试");
@@ -183,16 +155,13 @@ inline void register_public_routes(httplib::Server& svr, AppContext& ctx) {
             send_error(res, 400, "请求被拦截");
             return;
         }
-        std::string author = body.value("author_name", "");
         std::string content = body.value("content", "");
-        if (author.empty() || author.size() > 64) {
-            send_error(res, 400, "请填写昵称（1-64字符）");
-            return;
-        }
         if (content.empty() || content.size() > 2000) {
             send_error(res, 400, "请填写评论内容（1-2000字符）");
             return;
         }
+        // Bind author_name strictly to authenticated user
+        body["author_name"] = user->value("username", "");
         auto created = ctx.db.create_comment(body, ip);
         send_json(res, 201, created);
     });
@@ -261,110 +230,7 @@ inline void register_public_routes(httplib::Server& svr, AppContext& ctx) {
         }
     });
 
-    // Software binary download with HTTP Range (206) + BandwidthLimiter
-    svr.Get(R"(/downloads/version/(\d+))", [&](const httplib::Request& req, httplib::Response& res) {
-        auto vid = parse_id_param(req.matches[1]);
-        if (!vid) {
-            send_error(res, 400, "无效版本 ID");
-            return;
-        }
-        auto info = ctx.db.get_version_download_info(*vid);
-        if (!info || info->file_path.empty()) {
-            send_error(res, 404, "该版本没有托管本地文件");
-            return;
-        }
-
-        // file_path stores relative path under uploads_software_dir (or safe basename)
-        auto rel = utf8_path(info->file_path).filename();
-        auto full_path = ctx.config.uploads_software_dir / rel;
-        if (!is_path_within(full_path, ctx.config.uploads_software_dir)) {
-            send_error(res, 403, "文件路径非法");
-            return;
-        }
-
-        std::error_code ec;
-        if (!std::filesystem::exists(full_path, ec) || !std::filesystem::is_regular_file(full_path, ec)) {
-            send_error(res, 404, "文件在磁盘上不存在");
-            return;
-        }
-
-        uint64_t total_size = std::filesystem::file_size(full_path, ec);
-        if (ec) {
-            send_error(res, 500, "读取文件大小失败");
-            return;
-        }
-
-        uint64_t start = 0;
-        uint64_t end = total_size > 0 ? total_size - 1 : 0;
-        bool is_range = false;
-
-        if (req.has_header("Range")) {
-            if (total_size == 0 || !detail::parse_byte_range(req.get_header_value("Range"), total_size, start, end)) {
-                res.status = 416;
-                res.set_header("Content-Range", "bytes */" + std::to_string(total_size));
-                return;
-            }
-            is_range = true;
-        }
-
-        uint64_t content_len = total_size == 0 ? 0 : (end - start + 1);
-        std::string dl_name = info->file_name.empty() ? path_utf8(rel) : info->file_name;
-
-        res.set_header("Accept-Ranges", "bytes");
-        res.set_header("Cache-Control", "no-store");
-        if (!info->sha256.empty()) {
-            res.set_header("ETag", "\"" + info->sha256 + "\"");
-            res.set_header("X-Checksum-SHA256", info->sha256);
-        }
-        res.set_header("Content-Disposition",
-                       "attachment; filename=\"download.bin\"; filename*=UTF-8''" + percent_encode_utf8(dl_name));
-
-        if (is_range) {
-            res.status = 206;
-            res.set_header("Content-Range",
-                           "bytes " + std::to_string(start) + "-" + std::to_string(end) + "/" + std::to_string(total_size));
-        } else {
-            res.status = 200;
-        }
-
-        if (start == 0) {
-            ctx.db.increment_version_download(info->version_id, info->software_id);
-        }
-
-        if (content_len == 0) {
-            res.set_content("", "application/octet-stream");
-            return;
-        }
-
-        auto stream_state = std::make_shared<std::ifstream>(full_path, std::ios::binary);
-        if (!*stream_state) {
-            send_error(res, 500, "打开下载文件失败");
-            return;
-        }
-        stream_state->seekg(static_cast<std::streamoff>(start), std::ios::beg);
-        auto stream_bucket = std::make_shared<TokenBucket>(ctx.bandwidth.per_stream_kbps());
-
-        res.set_content_provider(
-            static_cast<size_t>(content_len),
-            "application/octet-stream",
-            [stream_state, stream_bucket, &ctx](size_t /*offset*/, size_t length, httplib::DataSink& sink) {
-                constexpr size_t kChunkMax = 32768;
-                size_t to_read = std::min(length, kChunkMax);
-                std::vector<char> buf(to_read);
-                stream_state->read(buf.data(), static_cast<std::streamsize>(to_read));
-                std::streamsize got = stream_state->gcount();
-                if (got <= 0) return false;
-
-                size_t n = static_cast<size_t>(got);
-                stream_bucket->set_rate_kbps(ctx.bandwidth.per_stream_kbps());
-                stream_bucket->consume(n);
-                ctx.bandwidth.throttle_global(n);
-
-                return sink.write(buf.data(), n);
-            });
-    });
-
-    // SPA static file handler (must be registered after API/upload/download routes)
+    // SPA static file handler (must be registered after API/upload routes)
     svr.Get(R"(/(.*))", [&](const httplib::Request& req, httplib::Response& res) {
         std::string req_path = req.path;
         if (req_path.rfind("/api/", 0) == 0 || req_path == "/api" ||

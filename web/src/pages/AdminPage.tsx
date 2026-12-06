@@ -14,23 +14,21 @@ import {
 import {
   api,
   CommentItem,
-  ExternalLinkItem,
   formatBytes,
   formatDate,
   FriendLinkItem,
   PostItem,
   ProjectItem,
   setStoredToken,
-  SoftwareItem,
 } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { MarkdownView } from '../components/MarkdownView';
 import { BentoCard } from '../components/BentoCard';
 
-type TabKey = 'overview' | 'posts' | 'software' | 'comments' | 'portfolio' | 'settings';
+type TabKey = 'overview' | 'posts' | 'comments' | 'portfolio' | 'settings';
 
 export const AdminPage: React.FC = () => {
-  const { adminUser, setAdminUser, logout, refreshSite } = useApp();
+  const { currentUser, adminUser, setCurrentUser, logout, refreshSite } = useApp();
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [loginErr, setLoginErr] = useState('');
@@ -45,25 +43,6 @@ export const AdminPage: React.FC = () => {
   const [editingPost, setEditingPost] = useState<Partial<PostItem> | null>(null);
   const [postTagsText, setPostTagsText] = useState('');
   const [imgUploading, setImgUploading] = useState(false);
-
-  // Software & versions
-  const [softwareList, setSoftwareList] = useState<SoftwareItem[]>([]);
-  const [editingSw, setEditingSw] = useState<Partial<SoftwareItem> | null>(null);
-  const [swPlatformsText, setSwPlatformsText] = useState('Windows');
-  const [swMediaUploading, setSwMediaUploading] = useState(false);
-  const [activeSwId, setActiveSwId] = useState<number | null>(null);
-  const [verForm, setVerForm] = useState({
-    version: 'v1.0.0',
-    platform: 'Windows x64',
-    changelog: '',
-    file_path: '',
-    file_name: '',
-    file_size: 0,
-    sha256: '',
-    is_latest: true,
-    external_links: [] as ExternalLinkItem[],
-  });
-  const [uploadPct, setUploadPct] = useState<number | null>(null);
 
   // Comments
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -94,9 +73,6 @@ export const AdminPage: React.FC = () => {
       } else if (t === 'posts') {
         const res = await api.getAdminPosts();
         setPosts(res.items);
-      } else if (t === 'software') {
-        const res = await api.getAdminSoftware();
-        setSoftwareList(res.items);
       } else if (t === 'comments') {
         const res = await api.getAdminComments(commentFilter);
         setComments(res.items);
@@ -122,8 +98,12 @@ export const AdminPage: React.FC = () => {
     setLoginErr('');
     try {
       const res = await api.login(username.trim(), password);
+      if (res.user.role !== 'admin') {
+        setLoginErr('该账号不是管理员，无法进入管理后台');
+        return;
+      }
       setStoredToken(res.token);
-      setAdminUser(res.user);
+      setCurrentUser(res.user);
       setPassword('');
     } catch (err) {
       setLoginErr((err as Error).message);
@@ -132,19 +112,22 @@ export const AdminPage: React.FC = () => {
 
   if (!adminUser) {
     return (
-      <div style={{ maxWidth: 420, margin: '40px auto' }}>
+      <div style={{ maxWidth: 420, margin: '48px auto' }}>
         <BentoCard span="col-12">
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="eyebrow">ADMIN CONSOLE</div>
-            <h1 style={{ margin: 0, fontSize: 24 }}>管理员登录</h1>
+            <div className="eyebrow">Admin Console</div>
+            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 720, letterSpacing: '-0.025em' }}>管理员登录</h1>
             <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6 }}>
-              默认账号 <code className="mono">admin</code>，初始密码 <code className="mono">GlassAdmin2026!</code>，登录后请在设置页修改。
+              {currentUser
+                ? `当前已登录普通访客账号「${currentUser.username}」，请使用管理员账号重新验证。`
+                : '请输入管理员账号与密码以进入站点后台。'}
             </p>
             <input
               className="glass-input"
-              placeholder="用户名"
+              placeholder="管理员用户名"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
             />
             <input
               className="glass-input"
@@ -152,6 +135,7 @@ export const AdminPage: React.FC = () => {
               placeholder="密码"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
             />
             {loginErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{loginErr}</div>}
             <button type="submit" className="glass-btn glass-btn-primary">登录管理后台</button>
@@ -202,93 +186,6 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const uploadSoftwareMedia = async (file: File, field: 'icon_url' | 'cover_url') => {
-    setSwMediaUploading(true);
-    try {
-      const res = await api.uploadRawFile(file, 'media');
-      setEditingSw((prev) => (prev ? { ...prev, [field]: res.url } : prev));
-      flash(field === 'icon_url' ? '软件图标已上传' : '聚光灯截图已上传');
-    } catch (err) {
-      flash((err as Error).message);
-    } finally {
-      setSwMediaUploading(false);
-    }
-  };
-
-  const saveSoftware = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingSw) return;
-    const payload: Partial<SoftwareItem> = {
-      ...editingSw,
-      platforms: swPlatformsText
-        .split(/[,，]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    };
-    try {
-      if (editingSw.id) {
-        await api.updateSoftware(editingSw.id, payload);
-        flash('软件信息已更新');
-      } else {
-        await api.createSoftware(payload);
-        flash('软件已创建');
-      }
-      setEditingSw(null);
-      await loadTabData('software');
-      refreshSite();
-    } catch (err) {
-      flash((err as Error).message);
-    }
-  };
-
-  const handleSoftwareBinaryUpload = async (file: File) => {
-    setUploadPct(0);
-    try {
-      const res = await api.uploadRawFile(file, 'software', (pct) => setUploadPct(pct));
-      setVerForm((prev) => ({
-        ...prev,
-        file_path: res.file_path,
-        file_name: res.file_name,
-        file_size: res.file_size,
-        sha256: res.sha256,
-      }));
-      flash(`上传完成 (${formatBytes(res.file_size)})`);
-    } catch (err) {
-      flash((err as Error).message);
-    } finally {
-      setUploadPct(null);
-    }
-  };
-
-  const addVersion = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeSwId) return;
-    try {
-      await api.createVersion(activeSwId, {
-        ...verForm,
-        external_links: verForm.external_links.filter((x) => x.url.trim()),
-      });
-      setVerForm({
-        version: 'v1.0.1',
-        platform: 'Windows x64',
-        changelog: '',
-        file_path: '',
-        file_name: '',
-        file_size: 0,
-        sha256: '',
-        is_latest: true,
-        external_links: [],
-      });
-      flash('新版本已发布');
-      await loadTabData('software');
-      refreshSite();
-    } catch (err) {
-      flash((err as Error).message);
-    }
-  };
-
-  const activeSw = softwareList.find((s) => s.id === activeSwId) || null;
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div className="glass-panel glass-panel-compact" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -297,10 +194,9 @@ export const AdminPage: React.FC = () => {
             [
               ['overview', '概览'],
               ['posts', '文章管理'],
-              ['software', '软件与上传'],
               ['comments', '评论审核'],
               ['portfolio', '项目与友链'],
-              ['settings', '名片与限速设置'],
+              ['settings', '名片与设置'],
             ] as [TabKey, string][]
           ).map(([k, label]) => (
             <button
@@ -330,19 +226,19 @@ export const AdminPage: React.FC = () => {
             <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>运行时长 {String(stats.uptime_sec ?? 0)} 秒</div>
           </BentoCard>
           <BentoCard>
-            <div className="muted" style={{ fontSize: 13 }}>文章 / 软件 / 总下载</div>
+            <div className="muted" style={{ fontSize: 13 }}>文章 / 项目 / 友链</div>
             <div className="tabular" style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>
-              {String(stats.posts_published ?? 0)} / {String(stats.software_total ?? 0)} / {String(stats.total_downloads ?? 0)}
+              {String(stats.posts_published ?? 0)} / {String(stats.projects_total ?? 0)} / {String(stats.links_total ?? 0)}
             </div>
-            <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>版本总数 {String(stats.versions_total ?? 0)}</div>
+            <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>文章总数（含草稿）{String(stats.posts_total ?? 0)}</div>
           </BentoCard>
           <BentoCard>
-            <div className="muted" style={{ fontSize: 13 }}>待审评论 / 软件磁盘占用</div>
+            <div className="muted" style={{ fontSize: 13 }}>待审评论 / 媒体占用</div>
             <div className="tabular" style={{ fontSize: 28, fontWeight: 800, marginTop: 6 }}>
               {String(stats.pending_comments ?? 0)} 条待审
             </div>
             <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>
-              已上传安装包 {formatBytes(Number(stats.software_storage_bytes ?? 0))}
+              已通过 {String(stats.approved_comments ?? 0)} 条 · 媒体 {formatBytes(Number(stats.media_storage_bytes ?? 0))}
             </div>
           </BentoCard>
         </div>
@@ -500,294 +396,6 @@ export const AdminPage: React.FC = () => {
                 </div>
               </div>
             </form>
-          )}
-        </div>
-      )}
-
-      {tab === 'software' && (
-        <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {!editingSw ? (
-            <>
-              <div className="section-header">
-                <h2 className="section-heading">软件发布管理 ({softwareList.length})</h2>
-                <button
-                  className="glass-btn glass-btn-primary"
-                  onClick={() => {
-                    setEditingSw({
-                      name: '',
-                      slug: '',
-                      tagline: '',
-                      description: '',
-                      icon_url: '',
-                      cover_url: '',
-                      license: 'MIT',
-                      repo_url: 'https://github.com/YuuQii-2026',
-                      is_featured: true,
-                      is_published: true,
-                    });
-                    setSwPlatformsText('Windows, C++');
-                  }}
-                >
-                  <Plus size={15} /> 新增软件项目
-                </button>
-              </div>
-              <div className="editorial-list">
-                {softwareList.map((sw) => (
-                  <div key={sw.id} className="editorial-row" style={{ flexWrap: 'wrap' }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 16 }}>
-                        {sw.name}{' '}
-                        {sw.is_featured && <span className="tag-chip">聚光灯主打</span>}
-                      </div>
-                      <div className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>
-                        /{sw.slug} · 平台: {sw.platforms.join(', ')} · 下载 {sw.total_downloads}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        className={`glass-btn ${activeSwId === sw.id ? 'glass-btn-primary' : ''}`}
-                        onClick={() => setActiveSwId(activeSwId === sw.id ? null : sw.id)}
-                      >
-                        <FileUp size={14} /> 版本与安装包 ({sw.versions?.length || 0})
-                      </button>
-                      <button
-                        className="glass-btn"
-                        onClick={() => {
-                          setEditingSw(sw);
-                          setSwPlatformsText(sw.platforms.join(', '));
-                        }}
-                      >
-                        <Edit3 size={14} /> 编辑
-                      </button>
-                      <button
-                        className="glass-btn glass-btn-danger"
-                        onClick={async () => {
-                          if (!confirm(`确定删除软件《${sw.name}》？`)) return;
-                          await api.deleteSoftware(sw.id);
-                          if (activeSwId === sw.id) setActiveSwId(null);
-                          flash('软件已删除');
-                          loadTabData('software');
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <form onSubmit={saveSoftware} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="section-header">
-                <h2 className="section-heading">{editingSw.id ? '编辑软件' : '新增软件'}</h2>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="glass-btn" onClick={() => setEditingSw(null)}>取消</button>
-                  <button type="submit" className="glass-btn glass-btn-primary">
-                    <Save size={14} /> 保存
-                  </button>
-                </div>
-              </div>
-              <div className="grid-2" style={{ gap: 12 }}>
-                <input className="glass-input" placeholder="软件名称 *" value={editingSw.name || ''} onChange={(e) => setEditingSw({ ...editingSw, name: e.target.value })} required />
-                <input className="glass-input" placeholder="Slug（留空自动生成）" value={editingSw.slug || ''} onChange={(e) => setEditingSw({ ...editingSw, slug: e.target.value })} />
-                <input className="glass-input" placeholder="支持平台（逗号分隔，如 Windows, C++）" value={swPlatformsText} onChange={(e) => setSwPlatformsText(e.target.value)} />
-                <input className="glass-input" placeholder="开源协议 / 授权（如 MIT）" value={editingSw.license || ''} onChange={(e) => setEditingSw({ ...editingSw, license: e.target.value })} />
-              </div>
-              <input className="glass-input" placeholder="一句话卖点（显示在首页聚光灯）" value={editingSw.tagline || ''} onChange={(e) => setEditingSw({ ...editingSw, tagline: e.target.value })} />
-              <input className="glass-input" placeholder="GitHub 源码仓库 URL" value={editingSw.repo_url || ''} onChange={(e) => setEditingSw({ ...editingSw, repo_url: e.target.value })} />
-
-              <div className="grid-2" style={{ gap: 12 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <input className="glass-input" placeholder="图标 URL（或右侧上传）" value={editingSw.icon_url || ''} onChange={(e) => setEditingSw({ ...editingSw, icon_url: e.target.value })} />
-                  <label className="glass-pill" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                    <ImagePlus size={14} /> 上传图标
-                    <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadSoftwareMedia(f, 'icon_url'); }} />
-                  </label>
-                </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <input className="glass-input" placeholder="聚光灯预览截图 URL（或右侧上传）" value={editingSw.cover_url || ''} onChange={(e) => setEditingSw({ ...editingSw, cover_url: e.target.value })} />
-                  <label className="glass-pill" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                    <ImagePlus size={14} /> 上传截图
-                    <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadSoftwareMedia(f, 'cover_url'); }} />
-                  </label>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={editingSw.is_featured ?? true}
-                    onChange={(e) => setEditingSw({ ...editingSw, is_featured: e.target.checked })}
-                  />
-                  设为首页聚光灯主打软件
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={editingSw.is_published ?? true}
-                    onChange={(e) => setEditingSw({ ...editingSw, is_published: e.target.checked })}
-                  />
-                  公开展示
-                </label>
-                {swMediaUploading && <span className="muted" style={{ fontSize: 13 }}>图片上传中...</span>}
-              </div>
-
-              <textarea className="glass-textarea" placeholder="详细介绍（支持 Markdown）" value={editingSw.description || ''} onChange={(e) => setEditingSw({ ...editingSw, description: e.target.value })} />
-            </form>
-          )}
-
-          {activeSw && (
-            <div className="window-frame" style={{ padding: 20 }}>
-              <h3 style={{ marginTop: 0 }}>《{activeSw.name}》版本发布与安装包上传</h3>
-
-              <form onSubmit={addVersion} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
-                <div className="grid-2" style={{ gap: 12 }}>
-                  <input className="glass-input" placeholder="版本号（如 v1.0.0）" value={verForm.version} onChange={(e) => setVerForm({ ...verForm, version: e.target.value })} required />
-                  <input className="glass-input" placeholder="目标平台（如 Windows x64 / Android APK）" value={verForm.platform} onChange={(e) => setVerForm({ ...verForm, platform: e.target.value })} required />
-                </div>
-
-                <div style={{ padding: 14, borderRadius: 14, border: '1px solid var(--hairline)' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                    <div>
-                      <div style={{ fontWeight: 600 }}>本地安装包流式上传（自动计算 SHA-256）</div>
-                      <div className="muted" style={{ fontSize: 12.5 }}>
-                        {verForm.file_path
-                          ? `已就绪: ${verForm.file_name} (${formatBytes(verForm.file_size)}) · SHA-256: ${verForm.sha256.slice(0, 16)}...`
-                          : '小体积工具推荐直传服务器；大包可仅填写下方 GitHub / 网盘外链'}
-                      </div>
-                    </div>
-                    <label className="glass-btn glass-btn-primary" style={{ cursor: 'pointer' }}>
-                      <FileUp size={14} /> 选择安装包
-                      <input
-                        type="file"
-                        style={{ display: 'none' }}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleSoftwareBinaryUpload(f);
-                        }}
-                      />
-                    </label>
-                  </div>
-                  {uploadPct !== null && (
-                    <div style={{ marginTop: 12 }}>
-                      <div className="progress-track">
-                        <div className="progress-fill" style={{ width: `${uploadPct}%` }} />
-                      </div>
-                      <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>正在流式上传: {uploadPct}%</div>
-                    </div>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="muted" style={{ fontSize: 13 }}>外链镜像（GitHub Releases / 网盘，可选）</span>
-                    <button
-                      type="button"
-                      className="glass-pill"
-                      onClick={() =>
-                        setVerForm({
-                          ...verForm,
-                          external_links: [...verForm.external_links, { label: 'GitHub Releases', url: '', code: '' }],
-                        })
-                      }
-                    >
-                      <Plus size={12} /> 添加外链
-                    </button>
-                  </div>
-                  {verForm.external_links.map((ext, idx) => (
-                    <div key={idx} className="grid-3" style={{ gap: 8 }}>
-                      <input
-                        className="glass-input"
-                        placeholder="标签"
-                        value={ext.label}
-                        onChange={(e) => {
-                          const next = [...verForm.external_links];
-                          next[idx] = { ...next[idx], label: e.target.value };
-                          setVerForm({ ...verForm, external_links: next });
-                        }}
-                      />
-                      <input
-                        className="glass-input"
-                        placeholder="链接 URL"
-                        value={ext.url}
-                        onChange={(e) => {
-                          const next = [...verForm.external_links];
-                          next[idx] = { ...next[idx], url: e.target.value };
-                          setVerForm({ ...verForm, external_links: next });
-                        }}
-                      />
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <input
-                          className="glass-input"
-                          placeholder="提取码（选填）"
-                          value={ext.code || ''}
-                          onChange={(e) => {
-                            const next = [...verForm.external_links];
-                            next[idx] = { ...next[idx], code: e.target.value };
-                            setVerForm({ ...verForm, external_links: next });
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="glass-btn glass-btn-danger"
-                          onClick={() => {
-                            const next = verForm.external_links.filter((_, i) => i !== idx);
-                            setVerForm({ ...verForm, external_links: next });
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <textarea
-                  className="glass-textarea"
-                  placeholder="版本更新日志（支持 Markdown）"
-                  value={verForm.changelog}
-                  onChange={(e) => setVerForm({ ...verForm, changelog: e.target.value })}
-                />
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="checkbox"
-                      checked={verForm.is_latest}
-                      onChange={(e) => setVerForm({ ...verForm, is_latest: e.target.checked })}
-                    />
-                    设为最新版本
-                  </label>
-                  <button type="submit" className="glass-btn glass-btn-primary">
-                    <Plus size={14} /> 发布此版本
-                  </button>
-                </div>
-              </form>
-
-              <div className="editorial-list">
-                {(activeSw.versions || []).map((v) => (
-                  <div key={v.id} className="editorial-row">
-                    <div>
-                      <strong>{v.version}</strong> ({v.platform}) {v.is_latest && <span className="tag-chip">最新</span>}
-                      <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                        {v.file_name ? `${v.file_name} (${formatBytes(v.file_size)})` : '仅外链'} · 直下 {v.download_count} · 外链点击 {v.external_hits}
-                      </div>
-                    </div>
-                    <button
-                      className="glass-btn glass-btn-danger"
-                      onClick={async () => {
-                        await api.deleteVersion(v.id);
-                        flash('版本已删除');
-                        loadTabData('software');
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
           )}
         </div>
       )}
@@ -952,11 +560,11 @@ export const AdminPage: React.FC = () => {
             onSubmit={async (e) => {
               e.preventDefault();
               await api.saveSettings(settings);
-              flash('个人名片与限速配置已实时生效');
+              flash('站点与个人名片配置已生效');
               refreshSite();
             }}
           >
-            <h2 className="section-heading">个人名片、GitHub 与 4M 带宽限速</h2>
+            <h2 className="section-heading">个人名片与站点设置</h2>
             <div className="grid-2" style={{ gap: 10 }}>
               <input className="glass-input" placeholder="网名 / 展示名 (如 YuQii)" value={settings.owner_name || ''} onChange={(e) => setSettings({ ...settings, owner_name: e.target.value })} />
               <input className="glass-input" placeholder="头衔 (如 Systems & Full-Stack Engineer)" value={settings.owner_role || ''} onChange={(e) => setSettings({ ...settings, owner_role: e.target.value })} />
@@ -995,26 +603,6 @@ export const AdminPage: React.FC = () => {
               </label>
             </div>
             <input className="glass-input" placeholder="ICP 备案号（选填）" value={settings.icp_number || ''} onChange={(e) => setSettings({ ...settings, icp_number: e.target.value })} />
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div>
-                <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>全局下载限速 (KB/s, 4M推荐380)</div>
-                <input
-                  className="glass-input"
-                  type="number"
-                  value={settings.global_download_kbps || '380'}
-                  onChange={(e) => setSettings({ ...settings, global_download_kbps: e.target.value })}
-                />
-              </div>
-              <div>
-                <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>单连接限速 (KB/s, 推荐280)</div>
-                <input
-                  className="glass-input"
-                  type="number"
-                  value={settings.per_stream_kbps || '280'}
-                  onChange={(e) => setSettings({ ...settings, per_stream_kbps: e.target.value })}
-                />
-              </div>
-            </div>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <input
                 type="checkbox"

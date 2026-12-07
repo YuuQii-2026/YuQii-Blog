@@ -392,7 +392,7 @@ void Database::seed_initial_data() {
          "- **ComfyUI 多模态导播台 (`ComfyUI-YuQ-Director`)**：开源于 [YuuQii-2026/ComfyUI-YuQ-Director](https://github.com/YuuQii-2026/ComfyUI-YuQ-Director) 及配套节点 [ComfyUI-H3-Motion-Context-YuQ](https://github.com/YuuQii-2026/ComfyUI-H3-Motion-Context-YuQ)，结合 Python + Preact/TypeScript + Node.js 工程化实践，拆分一采审片与高清二采接力，自研 `YuQ H3 Join Match` 统计校正。\n"
          "- **智慧校园报修系统 (`CampusRepair`)**：开源于 [YuuQii-2026/CampusRepair](https://github.com/YuuQii-2026/CampusRepair)，Java 17 + Spring Boot 3.5 + RuoYi + Vue 3 + Flutter + MySQL/Redis 三端闭环，接入 DeepSeek 视觉多图故障初判与关键词降级。\n"
          "- **个人博客与软件分发平台 (`YuQii-Blog`)**：开源于 [YuuQii-2026/YuQii-Blog](https://github.com/YuuQii-2026/YuQii-Blog)，专为 2核 2G 4M Windows 服务器设计的 C++20 + SQLite WAL 单文件后端（工作集内存约 7 MB），支持 HTTP `Range` 断点续传与双层令牌桶限速。\n"
-         "- **Windows 按目录防泄漏代理 (`FolderProxy`)**：开源于 [YuuQii-2026/FolderProxy](https://github.com/YuuQii-2026/FolderProxy)，原生 C++17 Win32 界面与 `LocalSystem` 服务（零 Electron/.NET 依赖），结合 Mihomo TUN、Wintun 与 WFP 持久/启动期策略实现按目录精准代理、DPAPI 本地加密与防直连保护。\n"},
+         "- **Windows 按目录防泄漏代理 (`FolderProxy`)**：开源于 [YuuQii-2026/FolderProxy](https://github.com/YuuQii-2026/FolderProxy)，原生 C++17 Win32 界面与 `LocalSystem` 服务（零 Electron/.NET 依赖），支持可排序多策略表（代理/直连/拦截 + 专属节点）、多订阅与本地加密节点快照、文件夹/域名/IP+CIDR+端口分流以及 WFP 持久/启动期防直连保护。\n"},
         {"icp_number", ""},
         {"police_number", ""},
         {"auto_approve_comments", "0"},
@@ -593,19 +593,19 @@ void Database::seed_initial_data() {
                 },
                 {
                     "folderproxy-windows-wfp-per-folder-proxy",
-                    "FolderProxy：Windows 原生 C++17 按目录分流与 WFP 防泄漏代理工具",
-                    "用原生 C++17 + Win32 写了一个 Windows 按目录代理工具：通过 PROCESS-PATH-REGEX 自动代理整个目录及其子目录，配合 Mihomo TUN、DPAPI 本地加密与 WFP 持久/启动期规则防止断网回落直连。",
+                    "FolderProxy：Windows 原生 C++17 按目录/策略表分流与 WFP 防泄漏代理",
+                    "用原生 C++17 + Win32 写了一个 Windows 分流代理工具：支持可拖动排序的多策略表（代理/直连/拦截与专属节点）、多订阅与本地加密节点快照、文件夹/域名/IP+CIDR+端口统一条件表，以及 WFP 持久/启动期防泄漏保护。",
                     "系统工程",
                     R"(["C++17","Win32","WFP","Mihomo","Wintun"])",
                     0,
-                    "# FolderProxy：Windows 原生 C++17 按目录分流与 WFP 防泄漏代理工具\n\n"
-                    "`FolderProxy`（[GitHub 开源仓库](https://github.com/YuuQii-2026/FolderProxy)，MIT 协议）是一个面向 Windows 10/11 x64 的原生 C++17 设置窗口与后台服务（MSVC 2022 `/MT` 静态编译），配合 **Mihomo v1.19.34** 与 **Wintun 0.14.1** 实现按目录精准代理与 WFP 防泄漏保护，不依赖 Electron、WebView、Python 或 .NET 运行时。\n\n"
+                    "# FolderProxy：Windows 原生 C++17 按目录/策略表分流与 WFP 防泄漏代理\n\n"
+                    "`FolderProxy`（[GitHub 开源仓库](https://github.com/YuuQii-2026/FolderProxy)，MIT 协议）是一个面向 Windows 10/11 x64 的原生 C++17 设置窗口与后台服务（MSVC 2022 `/MT` 静态编译），配合 **Mihomo v1.19.34** 与 **Wintun 0.14.1** 实现按目录、域名与 IP/网段/端口精准分流以及 WFP 严格防泄漏保护，不依赖 Electron、WebView、Python 或 .NET 运行时。\n\n"
                     "## 核心设计\n\n"
-                    "1. **按文件夹路径自动匹配**：目录规则编译为大小写不敏感的 `PROCESS-PATH-REGEX`，匹配完整目录边界及全部子目录；目录内后续新增或更新的程序自动命中，无需轮询进程列表。\n"
-                    "2. **域名后缀与关键词补充**：支持 `DOMAIN-SUFFIX` 与 `DOMAIN-KEYWORD`，与目录规则按“任一命中即代理”组合，未命中流量在 Mihomo 内部走 `DIRECT`；强制代理组不含 `DIRECT`，并在每条代理规则后紧跟同条件 `REJECT`，防止 UDP 不支持时静默回落直连。\n"
-                    "3. **WFP 持久 + 启动期防泄漏保护**：后台 `LocalSystem` 服务通过 Job Object 托管 `mihomo.exe`，使用 Windows Filtering Platform (WFP) 事务注册持久与启动期过滤对象，将应用外网出口限制在本程序 TUN 接口（仅放行已安装目录中的 `mihomo.exe`、系统 DHCP 与本机回环）。只有显式执行“恢复联网并卸载服务”或 `--recover` 才会移除自身 WFP 策略。\n"
-                    "4. **DPAPI 本地加密与最小权限 ACL**：订阅链接、节点缓存与设置均通过 Windows DPAPI 加密保存，不写入源码；安装后数据目录（`%ProgramData%\\FolderProxy`）ACL 仅限 SYSTEM 与管理员读写。\n"
-                    "5. **原生 Win32 界面与托盘常驻**：支持高 DPI 缩放、关闭隐藏至系统托盘（绿/红状态圆点指示）、一键重启服务与 `--diagnose` 只读 WFP 诊断报告。\n"
+                    "1. **可拖动排序的多策略表与专属节点**：每条策略可选 **代理 / 直连 / 拦截**，支持为每条代理策略绑定专属节点并按顺序优先匹配（如把直连白名单拖到最上方）；代理组不含 `DIRECT`，每条代理规则后紧跟同条件 `REJECT`，避免节点失效或 UDP 不支持时静默回落直连。\n"
+                    "2. **统一条件表（文件夹 / 域名 / IP·CIDR·端口）**：目录规则编译为大小写不敏感的 `PROCESS-PATH-REGEX` 自动覆盖子目录与新增程序；同时支持 `DOMAIN-SUFFIX`、`DOMAIN-KEYWORD`，以及 IPv4/IPv6、CIDR 网段、指定端口与完整 IP 链接（如 `http://203.0.113.10:8443/`）匹配。\n"
+                    "3. **多订阅源与本地节点文件管理**：支持同时管理多个 HTTPS Clash/Mihomo 订阅与本地 YAML/JSON 节点文件，来源与节点独立标识避免重名混淆，并以 DPAPI 加密快照保存，运行与开机不依赖原文件存在。\n"
+                    "4. **WFP 持久 + 启动期防泄漏保护**：后台 `LocalSystem` 服务通过 Job Object 托管 `mihomo.exe`，使用 Windows Filtering Platform (WFP) 事务注册持久与启动期过滤对象，将应用外网出口约束到本程序 TUN 接口（仅放行安装目录中的 `mihomo.exe`、系统 DHCP 与本机回环）。只有显式执行“恢复联网并卸载服务”或 `--recover` 才会移除自身 WFP 策略。\n"
+                    "5. **DPAPI 本地加密与原生 Win32 体验**：订阅、节点快照与配置均经 DPAPI 加密，安装后 `%ProgramData%\\FolderProxy` ACL 仅限 SYSTEM 与管理员读写；界面支持高 DPI、托盘状态指示灯、配置校验与 `--diagnose` 只读 WFP 诊断。\n"
                 }
             };
             for (const auto& p : posts) {
@@ -779,8 +779,8 @@ void Database::seed_initial_data() {
                     24
                 },
                 {
-                    "FolderProxy · Windows 按目录分流与 WFP 防泄漏代理",
-                    "Windows 10/11 x64 原生 C++17 设置窗口与后台服务（零 Electron/.NET 依赖），结合 Mihomo TUN、Wintun 与 WFP 持久/启动期策略，实现按文件夹路径与域名精准分流、DPAPI 本地加密与防直连保护。",
+                    "FolderProxy · Windows 按目录/策略表分流与 WFP 防泄漏代理",
+                    "Windows 10/11 x64 原生 C++17 设置窗口与后台服务（零 Electron/.NET 依赖），支持可拖动排序的多策略表（代理/直连/拦截 + 专属节点）、多订阅与本地加密节点源、文件夹/域名/IP+CIDR+端口规则及 WFP 持久防泄漏保护。",
                     "/posts/folderproxy-windows-wfp-per-folder-proxy",
                     "https://github.com/YuuQii-2026/FolderProxy",
                     R"(["C++17","Win32","WFP","Mihomo"])",
@@ -854,17 +854,17 @@ void Database::seed_initial_data() {
                     VALUES(?, ?, ?, ?, ?, ?, '', 0, 1, 1, ?, ?, ?);
                 )SQL");
                 ins.bind_text(1, "folderproxy-windows-wfp-per-folder-proxy");
-                ins.bind_text(2, "FolderProxy：Windows 原生 C++17 按目录分流与 WFP 防泄漏代理工具");
-                ins.bind_text(3, "用原生 C++17 + Win32 写了一个 Windows 按目录代理工具：通过 PROCESS-PATH-REGEX 自动代理整个目录及其子目录，配合 Mihomo TUN、DPAPI 本地加密与 WFP 持久/启动期规则防止断网回落直连。");
+                ins.bind_text(2, "FolderProxy：Windows 原生 C++17 按目录/策略表分流与 WFP 防泄漏代理");
+                ins.bind_text(3, "用原生 C++17 + Win32 写了一个 Windows 分流代理工具：支持可拖动排序的多策略表（代理/直连/拦截与专属节点）、多订阅与本地加密节点快照、文件夹/域名/IP+CIDR+端口统一条件表，以及 WFP 持久/启动期防泄漏保护。");
                 ins.bind_text(4,
-                    "# FolderProxy：Windows 原生 C++17 按目录分流与 WFP 防泄漏代理工具\n\n"
-                    "`FolderProxy`（[GitHub 开源仓库](https://github.com/YuuQii-2026/FolderProxy)，MIT 协议）是一个面向 Windows 10/11 x64 的原生 C++17 设置窗口与后台服务（MSVC 2022 `/MT` 静态编译），配合 **Mihomo v1.19.34** 与 **Wintun 0.14.1** 实现按目录精准代理与 WFP 防泄漏保护，不依赖 Electron、WebView、Python 或 .NET 运行时。\n\n"
+                    "# FolderProxy：Windows 原生 C++17 按目录/策略表分流与 WFP 防泄漏代理\n\n"
+                    "`FolderProxy`（[GitHub 开源仓库](https://github.com/YuuQii-2026/FolderProxy)，MIT 协议）是一个面向 Windows 10/11 x64 的原生 C++17 设置窗口与后台服务（MSVC 2022 `/MT` 静态编译），配合 **Mihomo v1.19.34** 与 **Wintun 0.14.1** 实现按目录、域名与 IP/网段/端口精准分流以及 WFP 严格防泄漏保护，不依赖 Electron、WebView、Python 或 .NET 运行时。\n\n"
                     "## 核心设计\n\n"
-                    "1. **按文件夹路径自动匹配**：目录规则编译为大小写不敏感的 `PROCESS-PATH-REGEX`，匹配完整目录边界及全部子目录；目录内后续新增或更新的程序自动命中，无需轮询进程列表。\n"
-                    "2. **域名后缀与关键词补充**：支持 `DOMAIN-SUFFIX` 与 `DOMAIN-KEYWORD`，与目录规则按“任一命中即代理”组合，未命中流量在 Mihomo 内部走 `DIRECT`；强制代理组不含 `DIRECT`，并在每条代理规则后紧跟同条件 `REJECT`，防止 UDP 不支持时静默回落直连。\n"
-                    "3. **WFP 持久 + 启动期防泄漏保护**：后台 `LocalSystem` 服务通过 Job Object 托管 `mihomo.exe`，使用 Windows Filtering Platform (WFP) 事务注册持久与启动期过滤对象，将应用外网出口限制在本程序 TUN 接口（仅放行已安装目录中的 `mihomo.exe`、系统 DHCP 与本机回环）。只有显式执行“恢复联网并卸载服务”或 `--recover` 才会移除自身 WFP 策略。\n"
-                    "4. **DPAPI 本地加密与最小权限 ACL**：订阅链接、节点缓存与设置均通过 Windows DPAPI 加密保存，不写入源码；安装后数据目录（`%ProgramData%\\FolderProxy`）ACL 仅限 SYSTEM 与管理员读写。\n"
-                    "5. **原生 Win32 界面与托盘常驻**：支持高 DPI 缩放、关闭隐藏至系统托盘（绿/红状态圆点指示）、一键重启服务与 `--diagnose` 只读 WFP 诊断报告。\n");
+                    "1. **可拖动排序的多策略表与专属节点**：每条策略可选 **代理 / 直连 / 拦截**，支持为每条代理策略绑定专属节点并按顺序优先匹配（如把直连白名单拖到最上方）；代理组不含 `DIRECT`，每条代理规则后紧跟同条件 `REJECT`，避免节点失效或 UDP 不支持时静默回落直连。\n"
+                    "2. **统一条件表（文件夹 / 域名 / IP·CIDR·端口）**：目录规则编译为大小写不敏感的 `PROCESS-PATH-REGEX` 自动覆盖子目录与新增程序；同时支持 `DOMAIN-SUFFIX`、`DOMAIN-KEYWORD`，以及 IPv4/IPv6、CIDR 网段、指定端口与完整 IP 链接（如 `http://203.0.113.10:8443/`）匹配。\n"
+                    "3. **多订阅源与本地节点文件管理**：支持同时管理多个 HTTPS Clash/Mihomo 订阅与本地 YAML/JSON 节点文件，来源与节点独立标识避免重名混淆，并以 DPAPI 加密快照保存，运行与开机不依赖原文件存在。\n"
+                    "4. **WFP 持久 + 启动期防泄漏保护**：后台 `LocalSystem` 服务通过 Job Object 托管 `mihomo.exe`，使用 Windows Filtering Platform (WFP) 事务注册持久与启动期过滤对象，将应用外网出口约束到本程序 TUN 接口（仅放行安装目录中的 `mihomo.exe`、系统 DHCP 与本机回环）。只有显式执行“恢复联网并卸载服务”或 `--recover` 才会移除自身 WFP 策略。\n"
+                    "5. **DPAPI 本地加密与原生 Win32 体验**：订阅、节点快照与配置均经 DPAPI 加密，安装后 `%ProgramData%\\FolderProxy` ACL 仅限 SYSTEM 与管理员读写；界面支持高 DPI、托盘状态指示灯、配置校验与 `--diagnose` 只读 WFP 诊断。\n");
                 ins.bind_text(5, "系统工程");
                 ins.bind_text(6, R"(["C++17","Win32","WFP","Mihomo","Wintun"])");
                 ins.bind_text(7, now);
@@ -878,8 +878,8 @@ void Database::seed_initial_data() {
                     INSERT INTO projects(name, description, url, repo_url, cover_url, tags, sort_order, created_at)
                     VALUES(?, ?, ?, ?, '', ?, 25, ?);
                 )SQL");
-                ins.bind_text(1, "FolderProxy · Windows 按目录分流与 WFP 防泄漏代理");
-                ins.bind_text(2, "Windows 10/11 x64 原生 C++17 设置窗口与后台服务（零 Electron/.NET 依赖），结合 Mihomo TUN、Wintun 与 WFP 持久/启动期策略，实现按文件夹路径与域名精准分流、DPAPI 本地加密与防直连保护。");
+                ins.bind_text(1, "FolderProxy · Windows 按目录/策略表分流与 WFP 防泄漏代理");
+                ins.bind_text(2, "Windows 10/11 x64 原生 C++17 设置窗口与后台服务（零 Electron/.NET 依赖），支持可拖动排序的多策略表（代理/直连/拦截 + 专属节点）、多订阅与本地加密节点源、文件夹/域名/IP+CIDR+端口规则及 WFP 持久防泄漏保护。");
                 ins.bind_text(3, "/posts/folderproxy-windows-wfp-per-folder-proxy");
                 ins.bind_text(4, "https://github.com/YuuQii-2026/FolderProxy");
                 ins.bind_text(5, R"(["C++17","Win32","WFP","Mihomo"])");

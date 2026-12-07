@@ -1,5 +1,6 @@
 # Excluded independent projects & local assistant scratch dirs
 MyMusic/
+clash/
 .gemini/
 .codex/
 .claude/
